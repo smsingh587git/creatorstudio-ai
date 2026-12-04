@@ -17,11 +17,11 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   executeLLMGeneration,
-  fetchAIModels,
   fetchAIProviders,
   fetchGenerationJob,
   fetchRecentProjects,
 } from "@/lib/api-client";
+import { useStudioModels } from "@/lib/use-preferred-model";
 import { useStudioStore } from "@/stores/studio-store";
 
 export default function PlaygroundPage() {
@@ -29,7 +29,12 @@ export default function PlaygroundPage() {
   const { activeWorkspaceId, authToken } = useStudioStore();
   const hasSession = Boolean(activeWorkspaceId && authToken);
 
-  const [modelKey, setModelKey] = useState("gemini-4-hydrogen");
+  const {
+    modelKey,
+    setModelKey,
+    models: llmModels,
+    allModels: models,
+  } = useStudioModels("llm", "mock-llm-free", activeWorkspaceId, authToken);
   const [projectId, setProjectId] = useState("");
   const [systemInstruction, setSystemInstruction] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -42,20 +47,12 @@ export default function PlaygroundPage() {
     enabled: Boolean(authToken),
   });
 
-  const { data: models = [] } = useQuery({
-    queryKey: ["ai-models", authToken],
-    queryFn: () => fetchAIModels(authToken as string),
-    enabled: Boolean(authToken),
-  });
-
   const { data: projects = [] } = useQuery({
     queryKey: ["recent-projects", activeWorkspaceId],
     queryFn: () =>
       fetchRecentProjects(activeWorkspaceId as string, authToken as string),
     enabled: hasSession,
   });
-
-  const llmModels = models.filter((m) => m.modality === "llm");
 
   const { data: activeJob } = useQuery({
     queryKey: ["generation-job", activeJobId],
@@ -173,8 +170,8 @@ export default function PlaygroundPage() {
                         : [
                             {
                               id: "fallback",
-                              model_key: "gemini-4-hydrogen",
-                              display_name: "Gemini 4 Hydrogen",
+                              model_key: "mock-llm-free",
+                              display_name: "Mock LLM Free",
                             },
                           ]
                       ).map((m) => (

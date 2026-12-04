@@ -16,10 +16,10 @@ import {
 } from "@/components/ui/card";
 import {
   executeImageGeneration,
-  fetchAIModels,
   fetchGenerationJob,
   fetchRecentProjects,
 } from "@/lib/api-client";
+import { useStudioModels } from "@/lib/use-preferred-model";
 import { useStudioStore } from "@/stores/studio-store";
 
 export default function ImageStudioPage() {
@@ -27,18 +27,17 @@ export default function ImageStudioPage() {
   const { activeWorkspaceId, authToken } = useStudioStore();
   const hasSession = Boolean(activeWorkspaceId && authToken);
 
-  const [modelKey, setModelKey] = useState("gemini-nano-banana-2.1");
+  const { modelKey, setModelKey, models: imageModels } = useStudioModels(
+    "image",
+    "mock-image-free",
+    activeWorkspaceId,
+    authToken,
+  );
   const [aspectRatio, setAspectRatio] = useState("1:1");
   const [projectId, setProjectId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const { data: models = [] } = useQuery({
-    queryKey: ["ai-models", authToken],
-    queryFn: () => fetchAIModels(authToken as string),
-    enabled: Boolean(authToken),
-  });
 
   const { data: projects = [] } = useQuery({
     queryKey: ["recent-projects", activeWorkspaceId],
@@ -46,8 +45,6 @@ export default function ImageStudioPage() {
       fetchRecentProjects(activeWorkspaceId as string, authToken as string),
     enabled: hasSession,
   });
-
-  const imageModels = models.filter((m) => m.modality === "image");
 
   const { data: activeJob } = useQuery({
     queryKey: ["generation-job", activeJobId],
@@ -163,8 +160,8 @@ export default function ImageStudioPage() {
                       : [
                           {
                             id: "fallback",
-                            model_key: "gemini-nano-banana-2.1",
-                            display_name: "Gemini Nano Banana 2.1",
+                            model_key: "mock-image-free",
+                            display_name: "Mock Image Free",
                           },
                         ]
                     ).map((m) => (

@@ -17,11 +17,11 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   executeAudioGeneration,
-  fetchAIModels,
   fetchCharacters,
   fetchGenerationJob,
   fetchRecentProjects,
 } from "@/lib/api-client";
+import { useStudioModels } from "@/lib/use-preferred-model";
 import { useStudioStore } from "@/stores/studio-store";
 
 export default function AudioStudioPage() {
@@ -29,19 +29,18 @@ export default function AudioStudioPage() {
   const { activeWorkspaceId, authToken } = useStudioStore();
   const hasSession = Boolean(activeWorkspaceId && authToken);
 
-  const [modelKey, setModelKey] = useState("gemini-3.8-flash-tts");
+  const { modelKey, setModelKey, models: audioModels } = useStudioModels(
+    "audio",
+    "mock-tts-free",
+    activeWorkspaceId,
+    authToken,
+  );
   const [voice, setVoice] = useState("Kore");
   const [style, setStyle] = useState("");
   const [projectId, setProjectId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const { data: models = [] } = useQuery({
-    queryKey: ["ai-models", authToken],
-    queryFn: () => fetchAIModels(authToken as string),
-    enabled: Boolean(authToken),
-  });
 
   const { data: characters = [] } = useQuery({
     queryKey: ["characters", activeWorkspaceId],
@@ -56,8 +55,6 @@ export default function AudioStudioPage() {
       fetchRecentProjects(activeWorkspaceId as string, authToken as string),
     enabled: hasSession,
   });
-
-  const audioModels = models.filter((m) => m.modality === "audio");
 
   const { data: activeJob } = useQuery({
     queryKey: ["generation-job", activeJobId],
@@ -172,8 +169,8 @@ export default function AudioStudioPage() {
                         : [
                             {
                               id: "fallback",
-                              model_key: "gemini-3.8-flash-tts",
-                              display_name: "Gemini 3.8 Flash TTS",
+                              model_key: "mock-tts-free",
+                              display_name: "Mock Voiceover TTS Free",
                             },
                           ]
                       ).map((m) => (

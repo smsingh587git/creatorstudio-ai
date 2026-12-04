@@ -720,6 +720,7 @@ export async function launchConceptToStoryboardWorkflow(
     concept: string;
     scene_count: number;
     aspect_ratio: string;
+    llm_model_key?: string;
     project_id?: string | null;
   },
   workspaceId: string,

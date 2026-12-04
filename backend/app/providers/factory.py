@@ -2,6 +2,7 @@ from app.core.errors import AppException
 from app.providers.base import BaseAIProvider
 from app.providers.elevenlabs import ElevenLabsAdapter
 from app.providers.gemini import GeminiMultimodalAdapter
+from app.providers.mock_studio import MockStudioAdapter
 from app.providers.openai_compat import OpenAIAdapter
 
 
@@ -12,6 +13,8 @@ def resolve_provider_adapter(
     base_url: str | None = None,
 ) -> BaseAIProvider:
     """Resolve a concrete provider adapter from a catalog provider slug."""
+    if provider_slug == "mock-studio":
+        return MockStudioAdapter()
     if provider_slug == "google-gemini":
         return GeminiMultimodalAdapter(api_key=api_key)
     if provider_slug == "openai":

@@ -101,11 +101,14 @@ def test_provider_factory_resolution() -> None:
     from app.providers.elevenlabs import ElevenLabsAdapter
     from app.providers.factory import resolve_provider_adapter
     from app.providers.gemini import GeminiMultimodalAdapter
+    from app.providers.mock_studio import MockStudioAdapter
     from app.providers.openai_compat import OpenAIAdapter
 
+    mock_studio = resolve_provider_adapter(provider_slug="mock-studio", api_key="")
     gemini = resolve_provider_adapter(provider_slug="google-gemini", api_key="test-key")
     openai = resolve_provider_adapter(provider_slug="openai", api_key="test-key")
     elevenlabs = resolve_provider_adapter(provider_slug="elevenlabs", api_key="test-key")
+    assert isinstance(mock_studio, MockStudioAdapter)
     assert isinstance(gemini, GeminiMultimodalAdapter)
     assert isinstance(openai, OpenAIAdapter)
     assert isinstance(elevenlabs, ElevenLabsAdapter)
@@ -115,3 +118,55 @@ def test_provider_factory_resolution() -> None:
         raise AssertionError("Expected AppException for unsupported provider")
     except AppException as exc:
         assert exc.status_code == 501
+
+
+async def test_mock_studio_multimodal_outputs() -> None:
+    import json
+    import shutil
+
+    from app.providers.mock_studio import MockStudioAdapter
+
+    adapter = MockStudioAdapter()
+    assert await adapter.health_check() is True
+
+    llm_res = await adapter.generate_text(
+        GenerationRequest(
+            model_key="mock-llm-free",
+            prompt="Write a 3-scene storyboard for 'Neon City'. Concept: A lone runner crosses neon rooftops.",
+            parameters={"system_instruction": "Output strict JSON only."},
+        )
+    )
+    scenes = json.loads(llm_res.raw_metadata["text"])
+    assert len(scenes) == 3
+    assert {"title", "visual_prompt", "narration_text", "duration_seconds"} <= set(scenes[0].keys())
+
+    img_res = await adapter.generate_image(
+        GenerationRequest(
+            model_key="mock-image-free",
+            prompt="Cyberpunk skyline at dusk",
+            parameters={"aspect_ratio": "16:9"},
+        )
+    )
+    assert img_res.artifacts[0]["mime_type"] == "image/png"
+    assert img_res.artifacts[0]["bytes"][:8] == b"\x89PNG\r\n\x1a\n"
+
+    audio_res = await adapter.generate_audio(
+        GenerationRequest(
+            model_key="mock-tts-free",
+            prompt="Welcome to CreatorStudio AI.",
+            parameters={"voice": "Kore"},
+        )
+    )
+    assert audio_res.artifacts[0]["mime_type"] == "audio/wav"
+    assert audio_res.artifacts[0]["bytes"][:4] == b"RIFF"
+
+    if shutil.which("ffmpeg"):
+        video_res = await adapter.generate_video(
+            GenerationRequest(
+                model_key="mock-video-free",
+                prompt="Neon drone flyover",
+                parameters={"aspect_ratio": "16:9", "duration_seconds": 2},
+            )
+        )
+        assert video_res.artifacts[0]["mime_type"] == "video/mp4"
+        assert b"ftyp" in video_res.artifacts[0]["bytes"][:64]

@@ -54,6 +54,35 @@ _DEFAULT_PROVIDERS = [
             ("remotion-v4", "Remotion v4 Renderer", "video", {"fps": [24, 30, 60]}),
         ],
     },
+    {
+        "slug": "mock-studio",
+        "name": "Local Mock Studio (Free)",
+        "provider_type": "multimodal",
+        "base_url": "local://mock-studio",
+        "requires_api_key": False,
+        "models": [
+            ("mock-llm-free", "Mock LLM Free", "llm", {"streaming": False, "free": True}),
+            (
+                "mock-image-free",
+                "Mock Image Free",
+                "image",
+                {"aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4"], "free": True},
+            ),
+            (
+                "mock-tts-free",
+                "Mock Voiceover TTS Free",
+                "audio",
+                {"voices": ["Kore", "Puck", "Charon", "Aoede"], "free": True},
+            ),
+            ("mock-music-free", "Mock Music Free", "audio", {"music": True, "free": True}),
+            (
+                "mock-video-free",
+                "Mock Video Free",
+                "video",
+                {"durations": [3, 5, 8], "resolutions": ["360p", "720p"], "free": True},
+            ),
+        ],
+    },
 ]
 
 

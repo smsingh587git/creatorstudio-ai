@@ -39,12 +39,32 @@ import {
   updateStoryboardScene,
   type StoryboardSceneSummary,
 } from "@/lib/api-client";
+import { useStudioModels } from "@/lib/use-preferred-model";
 import { useStudioStore } from "@/stores/studio-store";
 
 export default function StoryboardPage() {
   const queryClient = useQueryClient();
   const { activeWorkspaceId, authToken } = useStudioStore();
   const hasSession = Boolean(activeWorkspaceId && authToken);
+
+  const { modelKey: workflowLlmModelKey } = useStudioModels(
+    "llm",
+    "mock-llm-free",
+    activeWorkspaceId,
+    authToken,
+  );
+  const { modelKey: sceneImageModelKey } = useStudioModels(
+    "image",
+    "mock-image-free",
+    activeWorkspaceId,
+    authToken,
+  );
+  const { modelKey: sceneAudioModelKey } = useStudioModels(
+    "audio",
+    "mock-tts-free",
+    activeWorkspaceId,
+    authToken,
+  );
 
   const [selectedStoryboardId, setSelectedStoryboardId] = useState<string>("");
   const [sbTitle, setSbTitle] = useState("");
@@ -152,6 +172,7 @@ export default function StoryboardPage() {
           concept: sbConcept.trim(),
           scene_count: 3,
           aspect_ratio: sbAspectRatio,
+          llm_model_key: workflowLlmModelKey,
           project_id: sbProjectId || null,
         },
         activeWorkspaceId as string,
@@ -286,7 +307,7 @@ export default function StoryboardPage() {
           .join(". ");
         const job = await executeImageGeneration(
           {
-            model_key: "gemini-nano-banana-2.1",
+            model_key: sceneImageModelKey,
             prompt: combinedPrompt || scene.title,
             aspect_ratio: activeStoryboard?.aspect_ratio || "16:9",
             project_id: activeStoryboard?.project_id || null,
@@ -298,7 +319,7 @@ export default function StoryboardPage() {
       } else {
         const job = await executeAudioGeneration(
           {
-            model_key: "gemini-3.8-flash-tts",
+            model_key: sceneAudioModelKey,
             prompt: scene.narration_text || scene.title,
             voice: char?.voice_name || "Kore",
             project_id: activeStoryboard?.project_id || null,

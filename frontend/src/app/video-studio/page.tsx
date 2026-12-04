@@ -16,11 +16,11 @@ import {
 } from "@/components/ui/card";
 import {
   executeVideoGeneration,
-  fetchAIModels,
   fetchGenerationJob,
   fetchRecentAssets,
   fetchRecentProjects,
 } from "@/lib/api-client";
+import { useStudioModels } from "@/lib/use-preferred-model";
 import { useStudioStore } from "@/stores/studio-store";
 
 export default function VideoStudioPage() {
@@ -28,21 +28,21 @@ export default function VideoStudioPage() {
   const { activeWorkspaceId, authToken } = useStudioStore();
   const hasSession = Boolean(activeWorkspaceId && authToken);
 
-  const [modelKey, setModelKey] = useState("gemini-omni-1.2-flash");
+  const { modelKey, setModelKey, models: videoModels } = useStudioModels(
+    "video",
+    "mock-video-free",
+    activeWorkspaceId,
+    authToken,
+    "remotion-v4",
+  );
   const [aspectRatio, setAspectRatio] = useState("16:9");
-  const [durationSeconds, setDurationSeconds] = useState("8");
+  const [durationSeconds, setDurationSeconds] = useState("4");
   const [resolution, setResolution] = useState("720p");
   const [firstFrameAssetId, setFirstFrameAssetId] = useState("");
   const [projectId, setProjectId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const { data: models = [] } = useQuery({
-    queryKey: ["ai-models", authToken],
-    queryFn: () => fetchAIModels(authToken as string),
-    enabled: Boolean(authToken),
-  });
 
   const { data: assets = [] } = useQuery({
     queryKey: ["recent-assets", activeWorkspaceId],
@@ -58,9 +58,6 @@ export default function VideoStudioPage() {
     enabled: hasSession,
   });
 
-  const videoModels = models.filter(
-    (m) => m.modality === "video" && m.model_key !== "remotion-v4",
-  );
   const imageAssets = assets.filter((a) => a.asset_type === "image");
 
   const { data: activeJob } = useQuery({
@@ -177,8 +174,8 @@ export default function VideoStudioPage() {
                       : [
                           {
                             id: "fallback",
-                            model_key: "gemini-omni-1.2-flash",
-                            display_name: "Gemini Omni 1.2 Flash",
+                            model_key: "mock-video-free",
+                            display_name: "Mock Video Free",
                           },
                         ]
                     ).map((m) => (
