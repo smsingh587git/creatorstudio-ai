@@ -1,7 +1,7 @@
 """Central model registry for SQLAlchemy & Alembic metadata discovery."""
 
 from app.db.base import Base
-from app.modules.ai_providers.models import AIModel, AIProvider
+from app.modules.ai_providers.models import AIModel, AIProvider, WorkspaceProviderCredential
 from app.modules.assets.models import Asset
 from app.modules.generation_jobs.models import GenerationJob
 from app.modules.projects.models import Project
@@ -18,4 +18,5 @@ __all__ = [
     "User",
     "Workspace",
     "WorkspaceMember",
+    "WorkspaceProviderCredential",
 ]

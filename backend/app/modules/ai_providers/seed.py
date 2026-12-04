@@ -1,7 +1,9 @@
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai_providers.models import AIModel, AIProvider
+
+_DEPRECATED_MODEL_KEYS = ("gemini-2.5-flash", "imagen-3")
 
 _DEFAULT_PROVIDERS = [
     {
@@ -11,8 +13,10 @@ _DEFAULT_PROVIDERS = [
         "base_url": "https://generativelanguage.googleapis.com",
         "requires_api_key": True,
         "models": [
-            ("gemini-2.5-flash", "Gemini 2.5 Flash", "llm", {"streaming": True}),
-            ("imagen-3", "Imagen 3", "image", {"aspect_ratios": ["1:1", "16:9", "9:16"]}),
+            ("gemini-4-hydrogen", "Gemini 4 Hydrogen", "llm", {"streaming": True}),
+            ("gemini-4-argon", "Gemini 4 Argon", "llm", {"streaming": True}),
+            ("gemini-nano-banana-2.1", "Gemini Nano Banana 2.1", "image", {"aspect_ratios": ["1:1", "16:9", "9:16"]}),
+            ("gemini-3-pro-image", "Gemini 3 Pro Image", "image", {"aspect_ratios": ["1:1", "16:9", "9:16"]}),
         ],
     },
     {
@@ -51,6 +55,12 @@ _DEFAULT_PROVIDERS = [
 
 async def seed_default_ai_providers(db: AsyncSession) -> None:
     """Idempotently populate the public-safe AI provider and model catalog."""
+    await db.execute(
+        update(AIModel)
+        .where(AIModel.model_key.in_(_DEPRECATED_MODEL_KEYS))
+        .values(is_active=False)
+    )
+
     for entry in _DEFAULT_PROVIDERS:
         stmt = select(AIProvider).where(AIProvider.slug == entry["slug"])
         provider = (await db.execute(stmt)).scalar_one_or_none()
@@ -72,7 +82,8 @@ async def seed_default_ai_providers(db: AsyncSession) -> None:
                 AIModel.provider_id == provider.id,
                 AIModel.model_key == model_key,
             )
-            if (await db.execute(m_stmt)).scalar_one_or_none() is None:
+            existing_model = (await db.execute(m_stmt)).scalar_one_or_none()
+            if existing_model is None:
                 db.add(
                     AIModel(
                         provider_id=provider.id,
@@ -83,5 +94,7 @@ async def seed_default_ai_providers(db: AsyncSession) -> None:
                         is_active=True,
                     )
                 )
+            else:
+                existing_model.is_active = True
 
     await db.commit()

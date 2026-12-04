@@ -19,6 +19,7 @@ class GenerationJobRead(BaseModel):
     input_payload: dict[str, Any]
     output_payload: dict[str, Any]
     error_message: str | None = None
+    download_url: str | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
     created_at: datetime

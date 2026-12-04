@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.core.crypto import decrypt_secret, encrypt_secret, mask_api_key
 from app.core.errors import UnauthorizedError
 from app.core.security import (
     create_access_token,
@@ -57,3 +58,19 @@ def test_workspace_routes_require_authentication(client: TestClient) -> None:
     )
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "UNAUTHORIZED"
+
+    cred_res = client.get(
+        "/api/v1/ai-providers/credentials",
+        headers={"X-Workspace-ID": "00000000-0000-0000-0000-000000000001"},
+    )
+    assert cred_res.status_code == 401
+
+
+def test_provider_secret_encryption_roundtrip_and_masking() -> None:
+    raw_key = "AIzaSyExampleKey1234567890"
+    encrypted = encrypt_secret(raw_key)
+    assert encrypted != raw_key
+    assert raw_key not in encrypted
+    assert decrypt_secret(encrypted) == raw_key
+    assert mask_api_key(raw_key) == "AIza...7890"
+    assert mask_api_key("short") == "****"

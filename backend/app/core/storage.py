@@ -60,6 +60,16 @@ class ObjectStorageInterface(ABC):
     def delete_object(self, *, object_key: str) -> None:
         """Delete an object from storage."""
 
+    @abstractmethod
+    def put_bytes(
+        self,
+        *,
+        object_key: str,
+        data: bytes,
+        content_type: str,
+    ) -> None:
+        """Upload raw bytes directly from backend/worker into object storage."""
+
 
 class S3ObjectStorage(ObjectStorageInterface):
     """S3 / RustFS / Cloudflare R2 compatible object storage implementation."""
@@ -166,3 +176,19 @@ class S3ObjectStorage(ObjectStorageInterface):
     def delete_object(self, *, object_key: str) -> None:
         client = self._client(public=False)
         client.delete_object(Bucket=self._settings.S3_BUCKET_NAME, Key=object_key)
+
+    def put_bytes(
+        self,
+        *,
+        object_key: str,
+        data: bytes,
+        content_type: str,
+    ) -> None:
+        self.ensure_bucket_exists()
+        client = self._client(public=False)
+        client.put_object(
+            Bucket=self._settings.S3_BUCKET_NAME,
+            Key=object_key,
+            Body=data,
+            ContentType=content_type,
+        )

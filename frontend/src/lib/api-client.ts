@@ -73,9 +73,28 @@ export interface AssetUploadUrlResponse {
 
 export interface GenerationJobSummary {
   id: string;
+  workspace_id: string;
+  project_id: string | null;
   job_type: string;
   status: string;
+  celery_task_id: string | null;
+  input_payload: Record<string, unknown>;
+  output_payload: Record<string, unknown>;
+  error_message: string | null;
+  download_url: string | null;
+  started_at: string | null;
+  completed_at: string | null;
   created_at: string;
+}
+
+export interface ProviderCredentialStatusSummary {
+  provider_id: string;
+  provider_slug: string;
+  provider_name: string;
+  requires_api_key: boolean;
+  is_configured: boolean;
+  key_hint: string | null;
+  updated_at: string | null;
 }
 
 export interface AIProviderSummary {
@@ -315,6 +334,92 @@ export async function fetchGenerationJobs(
   token: string,
 ): Promise<GenerationJobSummary[]> {
   return apiFetch<GenerationJobSummary[]>("/api/v1/generation-jobs", {
+    workspaceId,
+    token,
+  });
+}
+
+export async function fetchGenerationJob(
+  jobId: string,
+  workspaceId: string,
+  token: string,
+): Promise<GenerationJobSummary> {
+  return apiFetch<GenerationJobSummary>(`/api/v1/generation-jobs/${jobId}`, {
+    workspaceId,
+    token,
+  });
+}
+
+export async function executeLLMGeneration(
+  payload: {
+    model_key: string;
+    prompt: string;
+    system_instruction?: string;
+    project_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<GenerationJobSummary> {
+  return apiFetch<GenerationJobSummary>("/api/v1/llm/execute", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function executeImageGeneration(
+  payload: {
+    model_key: string;
+    prompt: string;
+    aspect_ratio: string;
+    project_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<GenerationJobSummary> {
+  return apiFetch<GenerationJobSummary>("/api/v1/image-generation/execute", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function fetchProviderCredentials(
+  workspaceId: string,
+  token: string,
+): Promise<ProviderCredentialStatusSummary[]> {
+  return apiFetch<ProviderCredentialStatusSummary[]>(
+    "/api/v1/ai-providers/credentials",
+    { workspaceId, token },
+  );
+}
+
+export async function saveProviderCredential(
+  providerSlug: string,
+  apiKey: string,
+  workspaceId: string,
+  token: string,
+): Promise<ProviderCredentialStatusSummary> {
+  return apiFetch<ProviderCredentialStatusSummary>(
+    `/api/v1/ai-providers/credentials/${providerSlug}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ api_key: apiKey }),
+      workspaceId,
+      token,
+    },
+  );
+}
+
+export async function deleteProviderCredential(
+  providerSlug: string,
+  workspaceId: string,
+  token: string,
+): Promise<void> {
+  return apiFetch<void>(`/api/v1/ai-providers/credentials/${providerSlug}`, {
+    method: "DELETE",
     workspaceId,
     token,
   });

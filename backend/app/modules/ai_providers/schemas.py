@@ -1,7 +1,8 @@
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AIModelRead(BaseModel):
@@ -29,3 +30,17 @@ class AIProviderRead(BaseModel):
     is_enabled: bool
     requires_api_key: bool
     config_schema_json: dict[str, Any]
+
+
+class ProviderCredentialUpsert(BaseModel):
+    api_key: str = Field(min_length=8, max_length=512)
+
+
+class ProviderCredentialStatusRead(BaseModel):
+    provider_id: UUID
+    provider_slug: str
+    provider_name: str
+    requires_api_key: bool
+    is_configured: bool
+    key_hint: str | None = None
+    updated_at: datetime | None = None

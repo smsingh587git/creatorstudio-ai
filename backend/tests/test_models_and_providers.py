@@ -83,6 +83,25 @@ def test_s3_presigned_url_uses_public_endpoint() -> None:
 
 def test_celery_app_and_ping_task() -> None:
     assert "creatorstudio.system.ping" in celery_app.tasks
+    assert "creatorstudio.generation.run_job" in celery_app.tasks
     result = system_ping()
     assert result["status"] == "ok"
     assert result["worker"] == "creatorstudio"
+
+
+def test_provider_factory_resolution() -> None:
+    from app.core.errors import AppException
+    from app.providers.factory import resolve_provider_adapter
+    from app.providers.gemini import GeminiMultimodalAdapter
+    from app.providers.openai_compat import OpenAIAdapter
+
+    gemini = resolve_provider_adapter(provider_slug="google-gemini", api_key="test-key")
+    openai = resolve_provider_adapter(provider_slug="openai", api_key="test-key")
+    assert isinstance(gemini, GeminiMultimodalAdapter)
+    assert isinstance(openai, OpenAIAdapter)
+
+    try:
+        resolve_provider_adapter(provider_slug="unknown-vendor", api_key="test-key")
+        raise AssertionError("Expected AppException for unsupported provider")
+    except AppException as exc:
+        assert exc.status_code == 501
