@@ -1,4 +1,4 @@
-import type { StudioUser } from "@/stores/studio-store";
+import { useStudioStore, type StudioUser } from "@/stores/studio-store";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -214,6 +214,9 @@ async function apiFetch<T>(
   });
 
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      useStudioStore.getState().signOut();
+    }
     const body = await response.json().catch(() => null);
     const message =
       body?.error?.message ?? `Request failed with status ${response.status}`;
