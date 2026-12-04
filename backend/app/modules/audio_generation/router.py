@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import rate_limit
 from app.db.session import get_db
 from app.modules.auth.dependencies import require_workspace_roles
 from app.modules.generation_jobs.models import JobType
@@ -52,6 +53,7 @@ async def execute_audio_generation(
             WorkspaceRole.EDITOR,
         )
     ),
+    _: WorkspaceMember = Depends(rate_limit("audio_generation", max_requests=25, window_seconds=60)),
     db: AsyncSession = Depends(get_db),
 ) -> GenerationJobRead:
     parameters: dict[str, str] = {}

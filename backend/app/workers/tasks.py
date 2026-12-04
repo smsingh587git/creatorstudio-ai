@@ -1,4 +1,6 @@
 import asyncio
+import json
+import re
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -12,8 +14,10 @@ from app.core.storage import S3ObjectStorage
 from app.db.session import get_sync_session_factory
 from app.modules.ai_providers.models import AIProvider, WorkspaceProviderCredential
 from app.modules.assets.models import Asset, AssetType
+from app.modules.billing.service import refund_credits_for_failed_job_sync
 from app.modules.generation_jobs.models import GenerationJob, JobStatus, JobType
-from app.modules.storyboards.models import Storyboard
+from app.modules.storyboards.models import Storyboard, StoryboardScene
+from app.modules.workflows.models import WorkflowRun
 from app.providers.base import (
     AudioGenerationProvider,
     GenerationRequest,
@@ -87,6 +91,7 @@ def _mark_job_failed(db, job_uuid: UUID, exc: Exception) -> dict[str, str]:
         failed_job.status = JobStatus.FAILED.value
         failed_job.error_message = str(exc)[:2000]
         failed_job.completed_at = datetime.now(UTC)
+        refund_credits_for_failed_job_sync(db, failed_job)
         db.commit()
     return {"status": "failed", "job_id": str(job_uuid), "error": str(exc)[:300]}
 
@@ -371,3 +376,139 @@ def render_storyboard_job(job_id: str) -> dict[str, str]:
 
         except Exception as exc:  # noqa: BLE001 — record any render failure on the job row
             return _mark_job_failed(db, job_uuid, exc)
+
+
+def _extract_scene_list(raw_text: str) -> list[dict]:
+    cleaned = raw_text.strip()
+    fence_match = re.search(r"```(?:json)?\s*(\[.*\])\s*```", cleaned, flags=re.DOTALL)
+    if fence_match:
+        cleaned = fence_match.group(1)
+    parsed = json.loads(cleaned)
+    if not isinstance(parsed, list) or not parsed:
+        raise ValueError("Workflow LLM output did not contain a non-empty JSON scene array")
+    return parsed
+
+
+@celery_app.task(name="creatorstudio.workflows.concept_to_storyboard")
+def run_concept_to_storyboard_workflow(workflow_id: str) -> dict[str, str]:
+    """Generate structured storyboard scenes from a creative concept via LLMProvider."""
+    session_factory = get_sync_session_factory()
+    wf_uuid = UUID(workflow_id)
+
+    with session_factory() as db:
+        workflow = db.execute(
+            select(WorkflowRun).where(WorkflowRun.id == wf_uuid)
+        ).scalar_one_or_none()
+        if workflow is None:
+            return {"status": "missing", "workflow_id": workflow_id}
+
+        workflow.status = "running"
+        workflow.started_at = datetime.now(UTC)
+        workflow.error_message = None
+        db.commit()
+
+        try:
+            payload = workflow.input_payload or {}
+            provider_slug = str(payload["provider_slug"])
+            model_key = str(payload["model_key"])
+            title = str(payload["title"])
+            concept = str(payload["concept"])
+            scene_count = int(payload.get("scene_count") or 3)
+            aspect_ratio = str(payload.get("aspect_ratio") or "16:9")
+
+            provider = db.execute(
+                select(AIProvider).where(AIProvider.slug == provider_slug)
+            ).scalar_one()
+
+            api_key = ""
+            if provider.requires_api_key:
+                cred = db.execute(
+                    select(WorkspaceProviderCredential).where(
+                        WorkspaceProviderCredential.workspace_id == workflow.workspace_id,
+                        WorkspaceProviderCredential.provider_id == provider.id,
+                        WorkspaceProviderCredential.is_active.is_(True),
+                    )
+                ).scalar_one_or_none()
+                if cred is None:
+                    raise ValueError(f"Missing active API credential for '{provider_slug}'")
+                api_key = decrypt_secret(cred.encrypted_api_key)
+
+            adapter = resolve_provider_adapter(
+                provider_slug=provider_slug,
+                api_key=api_key,
+                base_url=provider.base_url,
+            )
+            if not isinstance(adapter, LLMProvider):
+                raise TypeError(f"Provider '{provider_slug}' does not support LLM workflow planning")
+
+            prompt = (
+                f"Create a {scene_count}-scene storyboard for '{title}'.\n"
+                f"Concept: {concept}\n"
+                "Return ONLY a JSON array of scene objects with keys: "
+                '"title", "visual_prompt", "narration_text", "duration_seconds" (number 2-10).'
+            )
+            result = asyncio.run(
+                adapter.generate_text(
+                    GenerationRequest(
+                        model_key=model_key,
+                        prompt=prompt,
+                        parameters={
+                            "system_instruction": "You are a concise film storyboard planner. Output strict JSON only."
+                        },
+                        workspace_id=str(workflow.workspace_id),
+                        correlation_id=str(workflow.id),
+                    )
+                )
+            )
+            scenes_data = _extract_scene_list(str(result.raw_metadata.get("text") or ""))
+
+            storyboard = Storyboard(
+                workspace_id=workflow.workspace_id,
+                project_id=workflow.project_id,
+                created_by_id=workflow.user_id,
+                title=title,
+                concept=concept,
+                aspect_ratio=aspect_ratio,
+                status="draft",
+            )
+            db.add(storyboard)
+            db.flush()
+
+            for idx, item in enumerate(scenes_data[:scene_count], start=1):
+                db.add(
+                    StoryboardScene(
+                        workspace_id=workflow.workspace_id,
+                        storyboard_id=storyboard.id,
+                        scene_number=idx,
+                        title=str(item.get("title") or f"Scene {idx}")[:200],
+                        visual_prompt=str(item.get("visual_prompt") or "")[:4000],
+                        narration_text=(
+                            str(item.get("narration_text"))[:4000]
+                            if item.get("narration_text")
+                            else None
+                        ),
+                        duration_seconds=max(1.0, min(float(item.get("duration_seconds") or 4.0), 30.0)),
+                    )
+                )
+
+            workflow.storyboard_id = storyboard.id
+            workflow.output_payload = {
+                "storyboard_id": str(storyboard.id),
+                "scene_count": min(len(scenes_data), scene_count),
+            }
+            workflow.status = "completed"
+            workflow.completed_at = datetime.now(UTC)
+            db.commit()
+            return {"status": "completed", "workflow_id": workflow_id}
+
+        except Exception as exc:  # noqa: BLE001 — record workflow failure cleanly
+            db.rollback()
+            failed = db.execute(
+                select(WorkflowRun).where(WorkflowRun.id == wf_uuid)
+            ).scalar_one_or_none()
+            if failed is not None:
+                failed.status = "failed"
+                failed.error_message = str(exc)[:2000]
+                failed.completed_at = datetime.now(UTC)
+                db.commit()
+            return {"status": "failed", "workflow_id": workflow_id, "error": str(exc)[:300]}

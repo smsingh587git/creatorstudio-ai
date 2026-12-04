@@ -140,6 +140,38 @@ export interface StoryboardSummary {
   updated_at: string;
 }
 
+export interface CreditLedgerEntrySummary {
+  id: string;
+  generation_job_id: string | null;
+  entry_type: string;
+  amount_credits: number;
+  balance_after: number;
+  description: string;
+  created_at: string;
+}
+
+export interface BillingSummary {
+  workspace_id: string;
+  plan_tier: string;
+  balance_credits: number;
+  lifetime_granted: number;
+  lifetime_spent: number;
+  cost_schedule: Record<string, number>;
+  recent_entries: CreditLedgerEntrySummary[];
+}
+
+export interface WorkflowRunSummary {
+  id: string;
+  workspace_id: string;
+  storyboard_id: string | null;
+  name: string;
+  workflow_type: string;
+  status: string;
+  error_message: string | null;
+  output_payload: Record<string, unknown>;
+  created_at: string;
+}
+
 export interface AIProviderSummary {
   id: string;
   slug: string;
@@ -667,6 +699,49 @@ export async function executeStoryboardRender(
   return apiFetch<GenerationJobSummary>("/api/v1/rendering/execute", {
     method: "POST",
     body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function fetchBillingSummary(
+  workspaceId: string,
+  token: string,
+): Promise<BillingSummary> {
+  return apiFetch<BillingSummary>("/api/v1/billing/summary", {
+    workspaceId,
+    token,
+  });
+}
+
+export async function launchConceptToStoryboardWorkflow(
+  payload: {
+    title: string;
+    concept: string;
+    scene_count: number;
+    aspect_ratio: string;
+    project_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<WorkflowRunSummary> {
+  return apiFetch<WorkflowRunSummary>(
+    "/api/v1/workflows/concept-to-storyboard",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+      workspaceId,
+      token,
+    },
+  );
+}
+
+export async function fetchWorkflowRun(
+  workflowId: string,
+  workspaceId: string,
+  token: string,
+): Promise<WorkflowRunSummary> {
+  return apiFetch<WorkflowRunSummary>(`/api/v1/workflows/${workflowId}`, {
     workspaceId,
     token,
   });

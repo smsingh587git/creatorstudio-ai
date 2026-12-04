@@ -24,6 +24,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  fetchBillingSummary,
   fetchGenerationJobs,
   fetchRecentAssets,
   fetchRecentProjects,
@@ -92,6 +93,13 @@ export function DashboardView() {
     enabled: hasWorkspaceSession,
   });
 
+  const { data: billing } = useQuery({
+    queryKey: ["billing-summary", activeWorkspaceId],
+    queryFn: () =>
+      fetchBillingSummary(activeWorkspaceId as string, authToken as string),
+    enabled: hasWorkspaceSession,
+  });
+
   return (
     <div className="mx-auto max-w-7xl space-y-8">
       {/* Welcome Section */}
@@ -118,6 +126,11 @@ export function DashboardView() {
                     ? `PostgreSQL & Redis Connected`
                     : "Connecting to Backend..."}
               </Badge>
+              {billing && (
+                <Badge variant="secondary">
+                  {billing.balance_credits} credits ({billing.plan_tier})
+                </Badge>
+              )}
             </div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
               Welcome to your AI Creative Studio

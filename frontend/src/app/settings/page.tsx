@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, KeyRound, Lock, Server, Trash2 } from "lucide-react";
+import { Coins, Database, KeyRound, Lock, Server, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   deleteProviderCredential,
+  fetchBillingSummary,
   fetchProviderCredentials,
   fetchSystemHealth,
   saveProviderCredential,
@@ -40,6 +41,13 @@ export default function SettingsPage() {
     queryKey: ["provider-credentials", activeWorkspaceId],
     queryFn: () =>
       fetchProviderCredentials(activeWorkspaceId as string, authToken as string),
+    enabled: hasSession,
+  });
+
+  const { data: billing } = useQuery({
+    queryKey: ["billing-summary", activeWorkspaceId],
+    queryFn: () =>
+      fetchBillingSummary(activeWorkspaceId as string, authToken as string),
     enabled: hasSession,
   });
 
@@ -266,6 +274,67 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      {hasSession && billing && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Coins className="h-4 w-4 text-amber-400" />
+                Workspace Plan &amp; Credit Ledger
+              </CardTitle>
+              <CardDescription>
+                Automatic reservation on job dispatch and automatic refund on
+                failures
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="uppercase">
+                {billing.plan_tier}
+              </Badge>
+              <Badge variant="success">
+                {billing.balance_credits} credits available
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(billing.cost_schedule).map(([jobType, cost]) => (
+                <Badge key={jobType} variant="secondary">
+                  {jobType}: {cost} cr
+                </Badge>
+              ))}
+            </div>
+
+            {billing.recent_entries.length > 0 && (
+              <div className="space-y-1.5">
+                {billing.recent_entries.slice(0, 8).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between rounded-lg border border-border bg-background/50 px-3 py-2 text-xs"
+                  >
+                    <span className="text-muted-foreground">
+                      {entry.description}
+                    </span>
+                    <span
+                      className={
+                        entry.amount_credits >= 0
+                          ? "font-mono text-emerald-400"
+                          : "font-mono text-amber-300"
+                      }
+                    >
+                      {entry.amount_credits >= 0
+                        ? `+${entry.amount_credits}`
+                        : entry.amount_credits}{" "}
+                      cr (bal: {entry.balance_after})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

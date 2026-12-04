@@ -7,8 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppException, NotFoundError
+from app.core.rate_limit import rate_limit
 from app.db.session import get_db
 from app.modules.auth.dependencies import require_workspace_roles
+from app.modules.billing.service import reserve_credits_for_job
 from app.modules.generation_jobs.models import GenerationJob, JobStatus, JobType
 from app.modules.generation_jobs.schemas import GenerationJobRead
 from app.modules.storyboards.models import Storyboard
@@ -53,6 +55,7 @@ async def execute_storyboard_render(
             WorkspaceRole.EDITOR,
         )
     ),
+    _: WorkspaceMember = Depends(rate_limit("rendering", max_requests=20, window_seconds=60)),
     db: AsyncSession = Depends(get_db),
 ) -> GenerationJobRead:
     storyboard = (
@@ -92,6 +95,15 @@ async def execute_storyboard_render(
     )
     db.add(job)
     await db.flush()
+
+    await reserve_credits_for_job(
+        db,
+        workspace_id=membership.workspace_id,
+        user_id=membership.user_id,
+        job_id=job.id,
+        job_type=JobType.RENDER.value,
+        description=f"Remotion storyboard render ({storyboard.title})",
+    )
 
     async_result = render_storyboard_job.delay(str(job.id))
     job.celery_task_id = async_result.id

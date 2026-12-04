@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
+from app.core.rate_limit import rate_limit
 from app.db.session import get_db
 from app.modules.assets.models import Asset
 from app.modules.auth.dependencies import require_workspace_roles
@@ -57,6 +58,7 @@ async def execute_video_generation(
             WorkspaceRole.EDITOR,
         )
     ),
+    _: WorkspaceMember = Depends(rate_limit("video_generation", max_requests=15, window_seconds=60)),
     db: AsyncSession = Depends(get_db),
 ) -> GenerationJobRead:
     parameters: dict[str, object] = {

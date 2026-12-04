@@ -10,6 +10,7 @@ from app.modules.ai_providers.models import (
     AIProvider,
     WorkspaceProviderCredential,
 )
+from app.modules.billing.service import reserve_credits_for_job
 from app.modules.generation_jobs.models import GenerationJob, JobStatus
 from app.modules.projects.models import Project
 from app.modules.workspaces.models import WorkspaceMember
@@ -90,6 +91,15 @@ async def enqueue_generation_job(
     )
     db.add(job)
     await db.flush()
+
+    await reserve_credits_for_job(
+        db,
+        workspace_id=membership.workspace_id,
+        user_id=membership.user_id,
+        job_id=job.id,
+        job_type=job_type,
+        description=f"{job_type.upper()} generation ({model_key})",
+    )
 
     async_result = run_generation_job.delay(str(job.id))
     job.celery_task_id = async_result.id

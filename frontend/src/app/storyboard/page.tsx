@@ -34,6 +34,8 @@ import {
   fetchGenerationJob,
   fetchRecentProjects,
   fetchStoryboards,
+  fetchWorkflowRun,
+  launchConceptToStoryboardWorkflow,
   updateStoryboardScene,
   type StoryboardSceneSummary,
 } from "@/lib/api-client";
@@ -56,6 +58,7 @@ export default function StoryboardPage() {
   const [sceneCharacterId, setSceneCharacterId] = useState("");
   const [sceneDuration, setSceneDuration] = useState("4");
   const [renderJobId, setRenderJobId] = useState<string | null>(null);
+  const [workflowId, setWorkflowId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const { data: storyboards = [], isLoading } = useQuery({
@@ -113,6 +116,50 @@ export default function StoryboardPage() {
       setActionError(null);
       setRenderJobId(job.id);
       queryClient.invalidateQueries({ queryKey: ["generation-jobs"] });
+    },
+    onError: (err: Error) => setActionError(err.message),
+  });
+
+  const { data: activeWorkflow } = useQuery({
+    queryKey: ["workflow-run", workflowId],
+    queryFn: async () => {
+      const wf = await fetchWorkflowRun(
+        workflowId as string,
+        activeWorkspaceId as string,
+        authToken as string,
+      );
+      if (wf.status === "completed" && wf.storyboard_id) {
+        setSelectedStoryboardId(wf.storyboard_id);
+        queryClient.invalidateQueries({ queryKey: ["storyboards"] });
+      }
+      return wf;
+    },
+    enabled: Boolean(hasSession && workflowId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      if (!status || status === "queued" || status === "running") {
+        return 1500;
+      }
+      return false;
+    },
+  });
+
+  const conceptWorkflowMutation = useMutation({
+    mutationFn: () =>
+      launchConceptToStoryboardWorkflow(
+        {
+          title: sbTitle.trim(),
+          concept: sbConcept.trim(),
+          scene_count: 3,
+          aspect_ratio: sbAspectRatio,
+          project_id: sbProjectId || null,
+        },
+        activeWorkspaceId as string,
+        authToken as string,
+      ),
+    onSuccess: (wf) => {
+      setActionError(null);
+      setWorkflowId(wf.id);
     },
     onError: (err: Error) => setActionError(err.message),
   });
@@ -366,6 +413,30 @@ export default function StoryboardPage() {
                     <Plus className="h-4 w-4" />
                     Create Storyboard
                   </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="w-full"
+                    disabled={
+                      conceptWorkflowMutation.isPending ||
+                      !sbTitle.trim() ||
+                      sbConcept.trim().length < 5
+                    }
+                    onClick={() => conceptWorkflowMutation.mutate()}
+                  >
+                    Generate 3 Scenes via AI Workflow
+                  </Button>
+                  {activeWorkflow && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Workflow status:{" "}
+                      <span className="font-medium text-foreground">
+                        {activeWorkflow.status}
+                      </span>
+                      {activeWorkflow.error_message
+                        ? ` — ${activeWorkflow.error_message}`
+                        : ""}
+                    </p>
+                  )}
                 </form>
               </CardContent>
             </Card>
