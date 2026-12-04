@@ -103,11 +103,14 @@ def test_provider_factory_resolution() -> None:
     from app.providers.gemini import GeminiMultimodalAdapter
     from app.providers.mock_studio import MockStudioAdapter
     from app.providers.openai_compat import OpenAIAdapter
+    from app.providers.pollinations import PollinationsImageAdapter
 
+    pollinations = resolve_provider_adapter(provider_slug="pollinations-free", api_key="")
     mock_studio = resolve_provider_adapter(provider_slug="mock-studio", api_key="")
     gemini = resolve_provider_adapter(provider_slug="google-gemini", api_key="test-key")
     openai = resolve_provider_adapter(provider_slug="openai", api_key="test-key")
     elevenlabs = resolve_provider_adapter(provider_slug="elevenlabs", api_key="test-key")
+    assert isinstance(pollinations, PollinationsImageAdapter)
     assert isinstance(mock_studio, MockStudioAdapter)
     assert isinstance(gemini, GeminiMultimodalAdapter)
     assert isinstance(openai, OpenAIAdapter)
@@ -170,3 +173,55 @@ async def test_mock_studio_multimodal_outputs() -> None:
         )
         assert video_res.artifacts[0]["mime_type"] == "video/mp4"
         assert b"ftyp" in video_res.artifacts[0]["bytes"][:64]
+
+
+async def test_pollinations_adapter_builds_request_and_parses_image(monkeypatch) -> None:
+    import httpx
+
+    from app.providers.pollinations import PollinationsImageAdapter
+
+    captured: dict[str, str] = {}
+
+    class _MockAsyncClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+        async def get(self, url: str, params=None):
+            captured["url"] = url
+            captured["model"] = str((params or {}).get("model", ""))
+            return httpx.Response(
+                status_code=200,
+                content=b"\xff\xd8\xff\xe0fake-jpeg-data",
+                headers={"content-type": "image/jpeg"},
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", _MockAsyncClient)
+
+    adapter = PollinationsImageAdapter()
+    res = await adapter.generate_image(
+        GenerationRequest(
+            model_key="pollinations-free-image",
+            prompt="Cinematic boy portrait",
+            parameters={"aspect_ratio": "16:9", "seed": 42},
+        )
+    )
+    assert res.artifacts[0]["mime_type"] == "image/jpeg"
+    assert res.artifacts[0]["bytes"].startswith(b"\xff\xd8\xff")
+    assert "Cinematic%20boy%20portrait" in captured["url"]
+    assert captured["model"] == ""
+
+    flux_res = await adapter.generate_image(
+        GenerationRequest(
+            model_key="pollinations-flux",
+            prompt="Cinematic boy",
+            parameters={"aspect_ratio": "1:1", "seed": 7},
+        )
+    )
+    assert flux_res.status == "completed"
+    assert captured["model"] == "flux"

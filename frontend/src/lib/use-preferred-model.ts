@@ -21,6 +21,18 @@ export function pickPreferredModelKey(
     return configuredPaid.model_key;
   }
 
+  const freeReal = models.find((model) => {
+    const cred = credentials.find((c) => c.provider_id === model.provider_id);
+    return cred
+      ? !cred.requires_api_key &&
+          cred.is_configured &&
+          !model.model_key.startsWith("mock-")
+      : false;
+  });
+  if (freeReal) {
+    return freeReal.model_key;
+  }
+
   const freeLocal = models.find((model) => {
     const cred = credentials.find((c) => c.provider_id === model.provider_id);
     return cred ? !cred.requires_api_key && cred.is_configured : false;

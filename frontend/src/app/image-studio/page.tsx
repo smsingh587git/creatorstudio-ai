@@ -29,7 +29,7 @@ export default function ImageStudioPage() {
 
   const { modelKey, setModelKey, models: imageModels } = useStudioModels(
     "image",
-    "mock-image-free",
+    "pollinations-free-image",
     activeWorkspaceId,
     authToken,
   );
@@ -160,8 +160,8 @@ export default function ImageStudioPage() {
                       : [
                           {
                             id: "fallback",
-                            model_key: "mock-image-free",
-                            display_name: "Mock Image Free",
+                            model_key: "pollinations-free-image",
+                            display_name: "Pollinations AI Image (Free)",
                           },
                         ]
                     ).map((m) => (

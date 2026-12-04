@@ -4,6 +4,7 @@ from app.providers.elevenlabs import ElevenLabsAdapter
 from app.providers.gemini import GeminiMultimodalAdapter
 from app.providers.mock_studio import MockStudioAdapter
 from app.providers.openai_compat import OpenAIAdapter
+from app.providers.pollinations import PollinationsImageAdapter
 
 
 def resolve_provider_adapter(
@@ -13,6 +14,10 @@ def resolve_provider_adapter(
     base_url: str | None = None,
 ) -> BaseAIProvider:
     """Resolve a concrete provider adapter from a catalog provider slug."""
+    if provider_slug == "pollinations-free":
+        return PollinationsImageAdapter(
+            base_url=base_url or "https://image.pollinations.ai",
+        )
     if provider_slug == "mock-studio":
         return MockStudioAdapter()
     if provider_slug == "google-gemini":

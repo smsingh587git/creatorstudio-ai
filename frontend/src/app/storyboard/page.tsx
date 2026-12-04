@@ -55,7 +55,7 @@ export default function StoryboardPage() {
   );
   const { modelKey: sceneImageModelKey } = useStudioModels(
     "image",
-    "mock-image-free",
+    "pollinations-free-image",
     activeWorkspaceId,
     authToken,
   );

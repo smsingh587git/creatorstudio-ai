@@ -83,6 +83,27 @@ _DEFAULT_PROVIDERS = [
             ),
         ],
     },
+    {
+        "slug": "pollinations-free",
+        "name": "Pollinations AI (Free Real Images)",
+        "provider_type": "image",
+        "base_url": "https://image.pollinations.ai",
+        "requires_api_key": False,
+        "models": [
+            (
+                "pollinations-free-image",
+                "Pollinations AI Image (Free)",
+                "image",
+                {"aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4"], "free": True},
+            ),
+            (
+                "pollinations-flux",
+                "Pollinations Flux (Free)",
+                "image",
+                {"aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4"], "free": True},
+            ),
+        ],
+    },
 ]
 
 
