@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines,
   Clapperboard,
+  Film,
   ImageIcon,
   LogIn,
   Plus,
@@ -28,6 +29,7 @@ import {
   deleteStoryboardScene,
   executeAudioGeneration,
   executeImageGeneration,
+  executeStoryboardRender,
   fetchCharacters,
   fetchGenerationJob,
   fetchRecentProjects,
@@ -53,6 +55,7 @@ export default function StoryboardPage() {
   const [sceneNarration, setSceneNarration] = useState("");
   const [sceneCharacterId, setSceneCharacterId] = useState("");
   const [sceneDuration, setSceneDuration] = useState("4");
+  const [renderJobId, setRenderJobId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const { data: storyboards = [], isLoading } = useQuery({
@@ -80,6 +83,39 @@ export default function StoryboardPage() {
     storyboards.find((s) => s.id === selectedStoryboardId) ??
     storyboards[0] ??
     null;
+
+  const { data: renderJob } = useQuery({
+    queryKey: ["generation-job", renderJobId],
+    queryFn: () =>
+      fetchGenerationJob(
+        renderJobId as string,
+        activeWorkspaceId as string,
+        authToken as string,
+      ),
+    enabled: Boolean(hasSession && renderJobId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      if (!status || status === "queued" || status === "running" || status === "pending") {
+        return 2000;
+      }
+      return false;
+    },
+  });
+
+  const renderStoryboardMutation = useMutation({
+    mutationFn: () =>
+      executeStoryboardRender(
+        { storyboard_id: activeStoryboard!.id, fps: 30 },
+        activeWorkspaceId as string,
+        authToken as string,
+      ),
+    onSuccess: (job) => {
+      setActionError(null);
+      setRenderJobId(job.id);
+      queryClient.invalidateQueries({ queryKey: ["generation-jobs"] });
+    },
+    onError: (err: Error) => setActionError(err.message),
+  });
 
   const createSbMutation = useMutation({
     mutationFn: () =>
@@ -389,10 +425,23 @@ export default function StoryboardPage() {
             ) : (
               <>
                 <Card>
-                  <CardHeader>
+                  <CardHeader className="flex flex-row items-center justify-between gap-2">
                     <CardTitle>
                       Add Scene to &ldquo;{activeStoryboard.title}&rdquo;
                     </CardTitle>
+                    <Button
+                      size="sm"
+                      disabled={
+                        activeStoryboard.scenes.length === 0 ||
+                        renderStoryboardMutation.isPending
+                      }
+                      onClick={() => renderStoryboardMutation.mutate()}
+                    >
+                      <Film className="h-4 w-4" />
+                      {renderStoryboardMutation.isPending
+                        ? "Queueing..."
+                        : "Render MP4 (Remotion)"}
+                    </Button>
                   </CardHeader>
                   <CardContent>
                     <form onSubmit={handleAddScene} className="space-y-3">
@@ -457,6 +506,52 @@ export default function StoryboardPage() {
                     </form>
                   </CardContent>
                 </Card>
+
+                {renderJob && (
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between pb-3">
+                      <CardTitle className="text-base">
+                        Remotion Storyboard Render
+                      </CardTitle>
+                      <Badge
+                        variant={
+                          renderJob.status === "completed"
+                            ? "success"
+                            : renderJob.status === "failed"
+                              ? "destructive"
+                              : "warning"
+                        }
+                      >
+                        {renderJob.status}
+                      </Badge>
+                    </CardHeader>
+                    <CardContent>
+                      {renderJob.status === "failed" ? (
+                        <p className="text-xs text-red-300">
+                          {renderJob.error_message || "Storyboard render failed."}
+                        </p>
+                      ) : renderJob.download_url ? (
+                        <div className="space-y-2">
+                          <video
+                            controls
+                            src={renderJob.download_url}
+                            className="max-h-80 w-full rounded-lg border border-border bg-black"
+                          />
+                          <Link
+                            href="/assets"
+                            className="inline-block text-xs font-medium text-primary hover:underline"
+                          >
+                            Saved MP4 in My Assets →
+                          </Link>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Rendering MP4 via Remotion service ({renderJob.status})...
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
 
                 <div className="space-y-4">
                   {activeStoryboard.scenes.map((scene) => (

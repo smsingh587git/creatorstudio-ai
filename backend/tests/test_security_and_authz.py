@@ -77,6 +77,20 @@ def test_workspace_routes_require_authentication(client: TestClient) -> None:
     )
     assert sb_res.status_code == 401
 
+    vid_res = client.post(
+        "/api/v1/video-generation/execute",
+        json={"prompt": "test"},
+        headers={"X-Workspace-ID": "00000000-0000-0000-0000-000000000001"},
+    )
+    assert vid_res.status_code == 401
+
+    render_res = client.post(
+        "/api/v1/rendering/execute",
+        json={"storyboard_id": "00000000-0000-0000-0000-000000000001"},
+        headers={"X-Workspace-ID": "00000000-0000-0000-0000-000000000001"},
+    )
+    assert render_res.status_code == 401
+
 
 def test_provider_secret_encryption_roundtrip_and_masking() -> None:
     raw_key = "AIzaSyExampleKey1234567890"

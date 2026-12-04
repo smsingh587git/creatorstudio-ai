@@ -3,6 +3,7 @@ FROM node:22-alpine
 RUN apk add --no-cache \
     ffmpeg \
     chromium \
+    setpriv \
     nss \
     freetype \
     harfbuzz \

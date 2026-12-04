@@ -84,6 +84,7 @@ def test_s3_presigned_url_uses_public_endpoint() -> None:
 def test_celery_app_and_ping_task() -> None:
     assert "creatorstudio.system.ping" in celery_app.tasks
     assert "creatorstudio.generation.run_job" in celery_app.tasks
+    assert "creatorstudio.rendering.storyboard" in celery_app.tasks
     result = system_ping()
     assert result["status"] == "ok"
     assert result["worker"] == "creatorstudio"

@@ -635,6 +635,43 @@ export async function deleteStoryboardScene(
   );
 }
 
+export async function executeVideoGeneration(
+  payload: {
+    model_key: string;
+    prompt: string;
+    aspect_ratio: string;
+    duration_seconds: number;
+    resolution: string;
+    first_frame_asset_id?: string | null;
+    project_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<GenerationJobSummary> {
+  return apiFetch<GenerationJobSummary>("/api/v1/video-generation/execute", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function executeStoryboardRender(
+  payload: {
+    storyboard_id: string;
+    fps?: number;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<GenerationJobSummary> {
+  return apiFetch<GenerationJobSummary>("/api/v1/rendering/execute", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
 export async function fetchAIProviders(
   token: string,
 ): Promise<AIProviderSummary[]> {

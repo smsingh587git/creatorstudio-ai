@@ -20,6 +20,7 @@ _DEFAULT_PROVIDERS = [
             ("gemini-3.8-flash-tts", "Gemini 3.8 Flash TTS", "audio", {"voices": ["Kore", "Puck", "Charon", "Aoede"]}),
             ("gemini-3.8-flash-lite-tts", "Gemini 3.8 Flash-Lite TTS", "audio", {"voices": ["Kore", "Puck", "Charon", "Aoede"]}),
             ("lyria-3.5", "Lyria 3.5 Music", "audio", {"music": True}),
+            ("gemini-omni-1.2-flash", "Gemini Omni 1.2 Flash", "video", {"durations": [3, 15], "resolutions": ["360p", "720p", "1080p", "4k"]}),
         ],
     },
     {

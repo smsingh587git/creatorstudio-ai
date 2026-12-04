@@ -1,8 +1,12 @@
 import asyncio
 import base64
+import os
+import tempfile
+import time
 from typing import Any
 
 from google import genai
+from google.genai import types
 
 from app.providers.base import (
     AudioGenerationProvider,
@@ -11,10 +15,16 @@ from app.providers.base import (
     ImageGenerationProvider,
     LLMProvider,
     ProviderCapabilities,
+    VideoGenerationProvider,
 )
 
 
-class GeminiMultimodalAdapter(LLMProvider, ImageGenerationProvider, AudioGenerationProvider):
+class GeminiMultimodalAdapter(
+    LLMProvider,
+    ImageGenerationProvider,
+    AudioGenerationProvider,
+    VideoGenerationProvider,
+):
     """Google Gemini adapter using the official google-genai Interactions API."""
 
     slug = "google-gemini"
@@ -29,8 +39,21 @@ class GeminiMultimodalAdapter(LLMProvider, ImageGenerationProvider, AudioGenerat
     async def health_check(self) -> bool:
         return bool(self._api_key)
 
-    def _create_interaction(self, *, api_version: str | None = None, **kwargs: Any):
-        http_options = {"api_version": api_version} if api_version else None
+    def _create_interaction(
+        self,
+        *,
+        api_version: str | None = None,
+        timeout_ms: int | None = None,
+        **kwargs: Any,
+    ):
+        if timeout_ms:
+            http_options = (
+                types.HttpOptions(api_version=api_version, timeout=timeout_ms)
+                if api_version
+                else types.HttpOptions(timeout=timeout_ms)
+            )
+        else:
+            http_options = {"api_version": api_version} if api_version else None
         client = genai.Client(api_key=self._api_key, http_options=http_options)
         return client.interactions.create(**kwargs)
 
@@ -127,4 +150,73 @@ class GeminiMultimodalAdapter(LLMProvider, ImageGenerationProvider, AudioGenerat
             status=str(getattr(interaction, "status", "completed")),
             external_job_id=getattr(interaction, "id", None),
             artifacts=[{"bytes": audio_bytes, "mime_type": mime_type}],
+        )
+
+    def _generate_video_sync(self, request: GenerationRequest) -> tuple[bytes, str | None]:
+        client = genai.Client(
+            api_key=self._api_key,
+            http_options=types.HttpOptions(timeout=600 * 1000),
+        )
+        input_parts: list[dict[str, Any]] = []
+        prompt_text = request.prompt
+
+        first_frame_bytes = request.parameters.get("first_frame_bytes")
+        first_frame_mime = str(request.parameters.get("first_frame_mime") or "image/png")
+        if first_frame_bytes:
+            suffix = ".png" if "png" in first_frame_mime else ".jpg"
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+                tmp.write(first_frame_bytes)
+                tmp_path = tmp.name
+            try:
+                uploaded = client.files.upload(file=tmp_path)
+                while getattr(uploaded.state, "name", str(uploaded.state)) == "PROCESSING":
+                    time.sleep(2)
+                    uploaded = client.files.get(name=uploaded.name)
+                input_parts.append(
+                    {
+                        "type": "image",
+                        "uri": uploaded.uri,
+                        "mime_type": first_frame_mime,
+                    }
+                )
+                if "starting frame" not in prompt_text.lower():
+                    prompt_text = f"{prompt_text}. Use this image as the starting frame."
+            finally:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+
+        input_parts.append({"type": "text", "text": prompt_text})
+
+        duration = int(request.parameters.get("duration_seconds") or 10)
+        aspect_ratio = str(request.parameters.get("aspect_ratio") or "16:9")
+        resolution = str(request.parameters.get("resolution") or "720p")
+
+        interaction = client.interactions.create(
+            model=request.model_key,
+            input=input_parts,
+            response_format={
+                "type": "video",
+                "delivery": "uri",
+                "aspect_ratio": aspect_ratio,
+                "duration": f"{duration}s",
+                "resolution": resolution,
+            },
+        )
+        output_video = getattr(interaction, "output_video", None)
+        if output_video is None or not getattr(output_video, "uri", None):
+            raise RuntimeError("Gemini Omni interaction completed without output_video URI")
+
+        video_bytes = client.files.download(file=output_video.uri)
+        return video_bytes, getattr(interaction, "id", None)
+
+    async def generate_video(self, request: GenerationRequest) -> GenerationResult:
+        video_bytes, interaction_id = await asyncio.to_thread(
+            self._generate_video_sync, request
+        )
+        return GenerationResult(
+            provider_slug=self.slug,
+            model_key=request.model_key,
+            status="completed",
+            external_job_id=interaction_id,
+            artifacts=[{"bytes": video_bytes, "mime_type": "video/mp4"}],
         )

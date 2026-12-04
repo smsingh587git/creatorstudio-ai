@@ -53,8 +53,13 @@ class ObjectStorageInterface(ABC):
         *,
         object_key: str,
         expires_in_seconds: int = 900,
+        internal: bool = False,
     ) -> str:
         """Create a short-lived presigned GET URL for private asset preview/download."""
+
+    @abstractmethod
+    def get_bytes(self, *, object_key: str) -> bytes:
+        """Download raw bytes from object storage inside backend/worker."""
 
     @abstractmethod
     def delete_object(self, *, object_key: str) -> None:
@@ -162,8 +167,9 @@ class S3ObjectStorage(ObjectStorageInterface):
         *,
         object_key: str,
         expires_in_seconds: int = 900,
+        internal: bool = False,
     ) -> str:
-        client = self._client(public=True)
+        client = self._client(public=not internal)
         return client.generate_presigned_url(
             ClientMethod="get_object",
             Params={
@@ -172,6 +178,11 @@ class S3ObjectStorage(ObjectStorageInterface):
             },
             ExpiresIn=expires_in_seconds,
         )
+
+    def get_bytes(self, *, object_key: str) -> bytes:
+        client = self._client(public=False)
+        obj = client.get_object(Bucket=self._settings.S3_BUCKET_NAME, Key=object_key)
+        return obj["Body"].read()
 
     def delete_object(self, *, object_key: str) -> None:
         client = self._client(public=False)
