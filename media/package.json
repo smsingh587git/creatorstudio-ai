@@ -1,0 +1,27 @@
+{
+  "name": "creatorstudio-media",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Separate Node.js Remotion video composition environment for CreatorStudio AI",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "serve": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.548",
+    "@remotion/cli": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "~5.9.3"
+  }
+}

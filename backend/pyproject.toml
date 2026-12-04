@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=75.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "creatorstudio-backend"
+version = "0.1.0"
+description = "CreatorStudio AI — Modular FastAPI backend foundation"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.32.0,<1.0.0",
+    "pydantic>=2.10.0,<3.0.0",
+    "pydantic-settings>=2.6.0,<3.0.0",
+    "email-validator>=2.2.0,<3.0.0",
+    "sqlalchemy[asyncio]>=2.0.36,<2.1.0",
+    "psycopg[binary]>=3.2.3,<4.0.0",
+    "alembic>=1.14.0,<2.0.0",
+    "redis[hiredis]>=6.1.0,<9.0.0",
+    "celery>=5.4.0,<6.0.0",
+    "pwdlib[argon2]>=0.2.1,<1.0.0",
+    "pyjwt>=2.10.0,<3.0.0",
+    "boto3>=1.35.0,<2.0.0",
+    "httpx>=0.28.0,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+    "pytest-asyncio>=0.24.0,<1.0.0",
+    "ruff>=0.8.0,<1.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+ignore = ["B008", "EXE002"]

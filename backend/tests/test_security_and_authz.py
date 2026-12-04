@@ -1,0 +1,59 @@
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from app.core.config import Settings
+from app.core.errors import UnauthorizedError
+from app.core.security import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
+
+
+def test_password_hashing_and_verification() -> None:
+    raw = "StrongStudioPass#2026"
+    hashed = hash_password(raw)
+    assert hashed != raw
+    assert hashed.startswith("$argon2")
+    assert verify_password(raw, hashed) is True
+    assert verify_password("wrong-password", hashed) is False
+
+
+def test_jwt_roundtrip_and_invalid_rejection() -> None:
+    token = create_access_token("user-123")
+    payload = decode_access_token(token)
+    assert payload["sub"] == "user-123"
+    assert payload["type"] == "access"
+
+    with pytest.raises(UnauthorizedError):
+        decode_access_token("invalid.jwt.token")
+
+
+def test_production_settings_enforce_security_guards() -> None:
+    with pytest.raises(ValidationError):
+        Settings(ENVIRONMENT="production", DEBUG=True, SECRET_KEY="a" * 40)
+
+    with pytest.raises(ValidationError):
+        Settings(
+            ENVIRONMENT="production",
+            DEBUG=False,
+            SECRET_KEY="change-me-to-a-secure-random-secret-key-at-least-32-chars",
+        )
+
+    prod = Settings(
+        ENVIRONMENT="production",
+        DEBUG=False,
+        SECRET_KEY="x" * 48,
+    )
+    assert prod.is_production is True
+
+
+def test_workspace_routes_require_authentication(client: TestClient) -> None:
+    response = client.get(
+        "/api/v1/projects",
+        headers={"X-Workspace-ID": "00000000-0000-0000-0000-000000000001"},
+    )
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "UNAUTHORIZED"
