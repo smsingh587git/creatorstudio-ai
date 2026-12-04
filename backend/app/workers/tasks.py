@@ -11,7 +11,12 @@ from app.db.session import get_sync_session_factory
 from app.modules.ai_providers.models import AIProvider, WorkspaceProviderCredential
 from app.modules.assets.models import Asset, AssetType
 from app.modules.generation_jobs.models import GenerationJob, JobStatus, JobType
-from app.providers.base import GenerationRequest, ImageGenerationProvider, LLMProvider
+from app.providers.base import (
+    AudioGenerationProvider,
+    GenerationRequest,
+    ImageGenerationProvider,
+    LLMProvider,
+)
 from app.providers.factory import resolve_provider_adapter
 from app.workers.celery_app import celery_app
 
@@ -89,26 +94,49 @@ def run_generation_job(job_id: str) -> dict[str, str]:
                     "provider": provider_slug,
                     "model_key": model_key,
                 }
-            elif job.job_type == JobType.IMAGE.value and isinstance(
-                adapter, ImageGenerationProvider
-            ):
-                result = asyncio.run(adapter.generate_image(request))
+            elif job.job_type in (JobType.IMAGE.value, JobType.AUDIO.value):
+                if job.job_type == JobType.IMAGE.value and isinstance(
+                    adapter, ImageGenerationProvider
+                ):
+                    result = asyncio.run(adapter.generate_image(request))
+                    asset_type = AssetType.IMAGE.value
+                    default_mime = "image/png"
+                    default_ext = "png"
+                elif job.job_type == JobType.AUDIO.value and isinstance(
+                    adapter, AudioGenerationProvider
+                ):
+                    result = asyncio.run(adapter.generate_audio(request))
+                    asset_type = AssetType.AUDIO.value
+                    default_mime = "audio/wav"
+                    default_ext = "wav"
+                else:
+                    raise ValueError(
+                        f"Unsupported job_type '{job.job_type}' for provider '{provider_slug}'"
+                    )
+
                 artifact = result.artifacts[0]
-                image_bytes: bytes = artifact["bytes"]
-                mime_type = str(artifact.get("mime_type") or "image/png")
-                ext = "png" if "png" in mime_type else "jpg"
+                media_bytes: bytes = artifact["bytes"]
+                mime_type = str(artifact.get("mime_type") or default_mime)
+                if "mpeg" in mime_type or "mp3" in mime_type:
+                    ext = "mp3"
+                elif "jpeg" in mime_type:
+                    ext = "jpg"
+                elif "png" in mime_type:
+                    ext = "png"
+                else:
+                    ext = default_ext
 
                 storage = S3ObjectStorage()
                 object_key = storage.build_object_key(
                     workspace_id=job.workspace_id,
                     project_id=job.project_id,
-                    category=AssetType.IMAGE.value,
+                    category=asset_type,
                     filename=f"generated-{job.id}.{ext}",
                     unique_prefix=True,
                 )
                 storage.put_bytes(
                     object_key=object_key,
-                    data=image_bytes,
+                    data=media_bytes,
                     content_type=mime_type,
                 )
 
@@ -118,11 +146,11 @@ def run_generation_job(job_id: str) -> dict[str, str]:
                     project_id=job.project_id,
                     created_by_id=job.user_id,
                     name=f"{model_key}-{str(job.id)[:8]}.{ext}",
-                    asset_type=AssetType.IMAGE.value,
+                    asset_type=asset_type,
                     mime_type=mime_type,
                     storage_bucket=settings.S3_BUCKET_NAME,
                     storage_key=object_key,
-                    size_bytes=len(image_bytes),
+                    size_bytes=len(media_bytes),
                     metadata_json={
                         "generation_job_id": str(job.id),
                         "provider": provider_slug,
@@ -137,7 +165,7 @@ def run_generation_job(job_id: str) -> dict[str, str]:
                     "asset_id": str(asset.id),
                     "storage_key": object_key,
                     "mime_type": mime_type,
-                    "size_bytes": len(image_bytes),
+                    "size_bytes": len(media_bytes),
                     "provider": provider_slug,
                     "model_key": model_key,
                 }

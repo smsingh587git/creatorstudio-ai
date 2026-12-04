@@ -65,6 +65,18 @@ def test_workspace_routes_require_authentication(client: TestClient) -> None:
     )
     assert cred_res.status_code == 401
 
+    char_res = client.get(
+        "/api/v1/characters",
+        headers={"X-Workspace-ID": "00000000-0000-0000-0000-000000000001"},
+    )
+    assert char_res.status_code == 401
+
+    sb_res = client.get(
+        "/api/v1/storyboards",
+        headers={"X-Workspace-ID": "00000000-0000-0000-0000-000000000001"},
+    )
+    assert sb_res.status_code == 401
+
 
 def test_provider_secret_encryption_roundtrip_and_masking() -> None:
     raw_key = "AIzaSyExampleKey1234567890"

@@ -97,6 +97,49 @@ export interface ProviderCredentialStatusSummary {
   updated_at: string | null;
 }
 
+export interface CharacterSummary {
+  id: string;
+  workspace_id: string;
+  reference_asset_id: string | null;
+  reference_image_url: string | null;
+  name: string;
+  description: string | null;
+  visual_prompt: string;
+  voice_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StoryboardSceneSummary {
+  id: string;
+  storyboard_id: string;
+  scene_number: number;
+  title: string;
+  visual_prompt: string;
+  narration_text: string | null;
+  camera_notes: string | null;
+  duration_seconds: number;
+  character_id: string | null;
+  image_asset_id: string | null;
+  audio_asset_id: string | null;
+  image_url: string | null;
+  audio_url: string | null;
+  created_at: string;
+}
+
+export interface StoryboardSummary {
+  id: string;
+  workspace_id: string;
+  project_id: string | null;
+  title: string;
+  concept: string | null;
+  aspect_ratio: string;
+  status: string;
+  scenes: StoryboardSceneSummary[];
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AIProviderSummary {
   id: string;
   slug: string;
@@ -423,6 +466,173 @@ export async function deleteProviderCredential(
     workspaceId,
     token,
   });
+}
+
+export async function executeAudioGeneration(
+  payload: {
+    model_key: string;
+    prompt: string;
+    voice?: string;
+    style?: string;
+    project_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<GenerationJobSummary> {
+  return apiFetch<GenerationJobSummary>("/api/v1/audio-generation/execute", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function fetchCharacters(
+  workspaceId: string,
+  token: string,
+): Promise<CharacterSummary[]> {
+  return apiFetch<CharacterSummary[]>("/api/v1/characters", {
+    workspaceId,
+    token,
+  });
+}
+
+export async function createCharacter(
+  payload: {
+    name: string;
+    description?: string;
+    visual_prompt: string;
+    voice_name?: string;
+    reference_asset_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<CharacterSummary> {
+  return apiFetch<CharacterSummary>("/api/v1/characters", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function deleteCharacter(
+  characterId: string,
+  workspaceId: string,
+  token: string,
+): Promise<void> {
+  return apiFetch<void>(`/api/v1/characters/${characterId}`, {
+    method: "DELETE",
+    workspaceId,
+    token,
+  });
+}
+
+export async function fetchStoryboards(
+  workspaceId: string,
+  token: string,
+): Promise<StoryboardSummary[]> {
+  return apiFetch<StoryboardSummary[]>("/api/v1/storyboards", {
+    workspaceId,
+    token,
+  });
+}
+
+export async function createStoryboard(
+  payload: {
+    title: string;
+    concept?: string;
+    aspect_ratio: string;
+    project_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<StoryboardSummary> {
+  return apiFetch<StoryboardSummary>("/api/v1/storyboards", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function deleteStoryboard(
+  storyboardId: string,
+  workspaceId: string,
+  token: string,
+): Promise<void> {
+  return apiFetch<void>(`/api/v1/storyboards/${storyboardId}`, {
+    method: "DELETE",
+    workspaceId,
+    token,
+  });
+}
+
+export async function addStoryboardScene(
+  storyboardId: string,
+  payload: {
+    title: string;
+    visual_prompt: string;
+    narration_text?: string;
+    camera_notes?: string;
+    duration_seconds: number;
+    character_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<StoryboardSceneSummary> {
+  return apiFetch<StoryboardSceneSummary>(
+    `/api/v1/storyboards/${storyboardId}/scenes`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+      workspaceId,
+      token,
+    },
+  );
+}
+
+export async function updateStoryboardScene(
+  storyboardId: string,
+  sceneId: string,
+  payload: {
+    title?: string;
+    visual_prompt?: string;
+    narration_text?: string;
+    camera_notes?: string;
+    duration_seconds?: number;
+    character_id?: string | null;
+    image_asset_id?: string | null;
+    audio_asset_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<StoryboardSceneSummary> {
+  return apiFetch<StoryboardSceneSummary>(
+    `/api/v1/storyboards/${storyboardId}/scenes/${sceneId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      workspaceId,
+      token,
+    },
+  );
+}
+
+export async function deleteStoryboardScene(
+  storyboardId: string,
+  sceneId: string,
+  workspaceId: string,
+  token: string,
+): Promise<void> {
+  return apiFetch<void>(
+    `/api/v1/storyboards/${storyboardId}/scenes/${sceneId}`,
+    {
+      method: "DELETE",
+      workspaceId,
+      token,
+    },
+  );
 }
 
 export async function fetchAIProviders(

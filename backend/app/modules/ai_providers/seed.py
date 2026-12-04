@@ -17,6 +17,9 @@ _DEFAULT_PROVIDERS = [
             ("gemini-4-argon", "Gemini 4 Argon", "llm", {"streaming": True}),
             ("gemini-nano-banana-2.1", "Gemini Nano Banana 2.1", "image", {"aspect_ratios": ["1:1", "16:9", "9:16"]}),
             ("gemini-3-pro-image", "Gemini 3 Pro Image", "image", {"aspect_ratios": ["1:1", "16:9", "9:16"]}),
+            ("gemini-3.8-flash-tts", "Gemini 3.8 Flash TTS", "audio", {"voices": ["Kore", "Puck", "Charon", "Aoede"]}),
+            ("gemini-3.8-flash-lite-tts", "Gemini 3.8 Flash-Lite TTS", "audio", {"voices": ["Kore", "Puck", "Charon", "Aoede"]}),
+            ("lyria-3.5", "Lyria 3.5 Music", "audio", {"music": True}),
         ],
     },
     {

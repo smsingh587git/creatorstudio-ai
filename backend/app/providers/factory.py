@@ -1,5 +1,6 @@
 from app.core.errors import AppException
 from app.providers.base import BaseAIProvider
+from app.providers.elevenlabs import ElevenLabsAdapter
 from app.providers.gemini import GeminiMultimodalAdapter
 from app.providers.openai_compat import OpenAIAdapter
 
@@ -17,6 +18,11 @@ def resolve_provider_adapter(
         return OpenAIAdapter(
             api_key=api_key,
             base_url=base_url or "https://api.openai.com/v1",
+        )
+    if provider_slug == "elevenlabs":
+        return ElevenLabsAdapter(
+            api_key=api_key,
+            base_url=base_url or "https://api.elevenlabs.io/v1",
         )
     raise AppException(
         f"Provider adapter for '{provider_slug}' is not implemented in Phase 2",

@@ -91,14 +91,17 @@ def test_celery_app_and_ping_task() -> None:
 
 def test_provider_factory_resolution() -> None:
     from app.core.errors import AppException
+    from app.providers.elevenlabs import ElevenLabsAdapter
     from app.providers.factory import resolve_provider_adapter
     from app.providers.gemini import GeminiMultimodalAdapter
     from app.providers.openai_compat import OpenAIAdapter
 
     gemini = resolve_provider_adapter(provider_slug="google-gemini", api_key="test-key")
     openai = resolve_provider_adapter(provider_slug="openai", api_key="test-key")
+    elevenlabs = resolve_provider_adapter(provider_slug="elevenlabs", api_key="test-key")
     assert isinstance(gemini, GeminiMultimodalAdapter)
     assert isinstance(openai, OpenAIAdapter)
+    assert isinstance(elevenlabs, ElevenLabsAdapter)
 
     try:
         resolve_provider_adapter(provider_slug="unknown-vendor", api_key="test-key")

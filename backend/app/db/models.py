@@ -3,8 +3,10 @@
 from app.db.base import Base
 from app.modules.ai_providers.models import AIModel, AIProvider, WorkspaceProviderCredential
 from app.modules.assets.models import Asset
+from app.modules.characters.models import Character
 from app.modules.generation_jobs.models import GenerationJob
 from app.modules.projects.models import Project
+from app.modules.storyboards.models import Storyboard, StoryboardScene
 from app.modules.users.models import User
 from app.modules.workspaces.models import Workspace, WorkspaceMember
 
@@ -13,8 +15,11 @@ __all__ = [
     "AIProvider",
     "Asset",
     "Base",
+    "Character",
     "GenerationJob",
     "Project",
+    "Storyboard",
+    "StoryboardScene",
     "User",
     "Workspace",
     "WorkspaceMember",
