@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from app.core.config import Settings
 from app.core.storage import S3ObjectStorage
 from app.providers.base import (
     GenerationRequest,
@@ -52,6 +53,32 @@ def test_s3_object_key_workspace_isolation() -> None:
         filename="../../evil/path/frame.png",
     )
     assert key == f"workspaces/{ws_id}/projects/{project_id}/images/frame.png"
+
+    unique_key = storage.build_object_key(
+        workspace_id=ws_id,
+        category="image",
+        filename="hero shot.png",
+        unique_prefix=True,
+    )
+    assert unique_key.startswith(f"workspaces/{ws_id}/image/")
+    assert unique_key.endswith("-hero_shot.png")
+
+
+def test_s3_presigned_url_uses_public_endpoint() -> None:
+    settings = Settings(
+        S3_ENDPOINT_URL="http://s3:9000",
+        S3_PUBLIC_ENDPOINT_URL="http://localhost:9000",
+        S3_ACCESS_KEY_ID="test-access",
+        S3_SECRET_ACCESS_KEY="test-secret",
+        S3_BUCKET_NAME="creatorstudio-assets",
+    )
+    storage = S3ObjectStorage(settings)
+    target = storage.create_presigned_upload_url(
+        object_key="workspaces/ws1/image/demo.png",
+        content_type="image/png",
+    )
+    assert target.upload_url.startswith("http://localhost:9000/creatorstudio-assets/")
+    assert target.bucket == "creatorstudio-assets"
 
 
 def test_celery_app_and_ping_task() -> None:

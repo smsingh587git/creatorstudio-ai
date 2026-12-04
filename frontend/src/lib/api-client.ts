@@ -1,3 +1,5 @@
+import type { StudioUser } from "@/stores/studio-store";
+
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -19,6 +21,23 @@ export interface SystemHealthResponse {
   };
 }
 
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+  default_workspace_id: string | null;
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  slug: string;
+  owner_id: string;
+  plan_tier: string;
+  is_active: boolean;
+  role?: string;
+  created_at: string;
+}
+
 export interface ProjectSummary {
   id: string;
   workspace_id: string;
@@ -27,16 +46,29 @@ export interface ProjectSummary {
   project_type: string;
   status: string;
   aspect_ratio: string;
+  created_at: string;
   updated_at: string;
 }
 
 export interface AssetSummary {
   id: string;
+  workspace_id: string;
+  project_id: string | null;
   name: string;
   asset_type: string;
   mime_type: string;
+  storage_bucket: string;
+  storage_key: string;
   size_bytes: number;
+  download_url: string | null;
   created_at: string;
+}
+
+export interface AssetUploadUrlResponse {
+  upload_url: string;
+  storage_key: string;
+  bucket: string;
+  expires_in_seconds: number;
 }
 
 export interface GenerationJobSummary {
@@ -46,13 +78,35 @@ export interface GenerationJobSummary {
   created_at: string;
 }
 
+export interface AIProviderSummary {
+  id: string;
+  slug: string;
+  name: string;
+  provider_type: string;
+  base_url: string | null;
+  is_enabled: boolean;
+  requires_api_key: boolean;
+}
+
+export interface AIModelSummary {
+  id: string;
+  provider_id: string;
+  model_key: string;
+  display_name: string;
+  modality: string;
+  capabilities_json: Record<string, unknown>;
+  is_active: boolean;
+}
+
 async function apiFetch<T>(
   path: string,
   options: RequestInit & { workspaceId?: string | null; token?: string | null } = {},
 ): Promise<T> {
   const { workspaceId, token, headers, ...rest } = options;
   const requestHeaders = new Headers(headers);
-  requestHeaders.set("Content-Type", "application/json");
+  if (!requestHeaders.has("Content-Type") && rest.body) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
   if (workspaceId) {
     requestHeaders.set("X-Workspace-ID", workspaceId);
   }
@@ -72,6 +126,10 @@ async function apiFetch<T>(
     throw new Error(message);
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return (await response.json()) as T;
 }
 
@@ -79,28 +137,54 @@ export async function fetchSystemHealth(): Promise<SystemHealthResponse> {
   return apiFetch<SystemHealthResponse>("/api/v1/health");
 }
 
+export async function loginUser(payload: {
+  email: string;
+  password: string;
+}): Promise<TokenResponse> {
+  return apiFetch<TokenResponse>("/api/v1/auth/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function registerUser(payload: {
+  email: string;
+  full_name: string;
+  password: string;
+  workspace_name?: string;
+}): Promise<TokenResponse> {
+  return apiFetch<TokenResponse>("/api/v1/auth/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchCurrentUser(token: string): Promise<StudioUser> {
+  return apiFetch<StudioUser>("/api/v1/auth/me", { token });
+}
+
+export async function fetchWorkspaces(
+  token: string,
+): Promise<WorkspaceSummary[]> {
+  return apiFetch<WorkspaceSummary[]>("/api/v1/workspaces", { token });
+}
+
+export async function createWorkspace(
+  name: string,
+  token: string,
+): Promise<WorkspaceSummary> {
+  return apiFetch<WorkspaceSummary>("/api/v1/workspaces", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+    token,
+  });
+}
+
 export async function fetchRecentProjects(
   workspaceId: string,
   token: string,
 ): Promise<ProjectSummary[]> {
   return apiFetch<ProjectSummary[]>("/api/v1/projects", { workspaceId, token });
-}
-
-export async function fetchRecentAssets(
-  workspaceId: string,
-  token: string,
-): Promise<AssetSummary[]> {
-  return apiFetch<AssetSummary[]>("/api/v1/assets", { workspaceId, token });
-}
-
-export async function fetchGenerationJobs(
-  workspaceId: string,
-  token: string,
-): Promise<GenerationJobSummary[]> {
-  return apiFetch<GenerationJobSummary[]>("/api/v1/generation-jobs", {
-    workspaceId,
-    token,
-  });
 }
 
 export async function createProject(
@@ -119,4 +203,129 @@ export async function createProject(
     workspaceId,
     token,
   });
+}
+
+export async function updateProject(
+  projectId: string,
+  payload: {
+    name?: string;
+    description?: string;
+    status?: string;
+    aspect_ratio?: string;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<ProjectSummary> {
+  return apiFetch<ProjectSummary>(`/api/v1/projects/${projectId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function deleteProject(
+  projectId: string,
+  workspaceId: string,
+  token: string,
+): Promise<void> {
+  return apiFetch<void>(`/api/v1/projects/${projectId}`, {
+    method: "DELETE",
+    workspaceId,
+    token,
+  });
+}
+
+export async function fetchRecentAssets(
+  workspaceId: string,
+  token: string,
+): Promise<AssetSummary[]> {
+  return apiFetch<AssetSummary[]>("/api/v1/assets", { workspaceId, token });
+}
+
+export async function requestAssetUploadUrl(
+  payload: {
+    filename: string;
+    asset_type: string;
+    mime_type: string;
+    size_bytes: number;
+    project_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<AssetUploadUrlResponse> {
+  return apiFetch<AssetUploadUrlResponse>("/api/v1/assets/upload-url", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function uploadFileToPresignedUrl(
+  uploadUrl: string,
+  file: File,
+): Promise<void> {
+  const response = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type": file.type || "application/octet-stream",
+    },
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`Object storage upload failed with status ${response.status}`);
+  }
+}
+
+export async function registerAsset(
+  payload: {
+    name: string;
+    asset_type: string;
+    mime_type: string;
+    storage_key: string;
+    size_bytes: number;
+    project_id?: string | null;
+  },
+  workspaceId: string,
+  token: string,
+): Promise<AssetSummary> {
+  return apiFetch<AssetSummary>("/api/v1/assets", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    workspaceId,
+    token,
+  });
+}
+
+export async function deleteAsset(
+  assetId: string,
+  workspaceId: string,
+  token: string,
+): Promise<void> {
+  return apiFetch<void>(`/api/v1/assets/${assetId}`, {
+    method: "DELETE",
+    workspaceId,
+    token,
+  });
+}
+
+export async function fetchGenerationJobs(
+  workspaceId: string,
+  token: string,
+): Promise<GenerationJobSummary[]> {
+  return apiFetch<GenerationJobSummary[]>("/api/v1/generation-jobs", {
+    workspaceId,
+    token,
+  });
+}
+
+export async function fetchAIProviders(
+  token: string,
+): Promise<AIProviderSummary[]> {
+  return apiFetch<AIProviderSummary[]>("/api/v1/ai-providers", { token });
+}
+
+export async function fetchAIModels(token: string): Promise<AIModelSummary[]> {
+  return apiFetch<AIModelSummary[]>("/api/v1/ai-providers/models", { token });
 }

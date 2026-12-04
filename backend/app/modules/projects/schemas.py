@@ -12,6 +12,14 @@ class ProjectCreate(BaseModel):
     aspect_ratio: str = Field(default="16:9", max_length=20)
 
 
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    project_type: str | None = Field(default=None, max_length=50)
+    status: str | None = Field(default=None, pattern="^(draft|active|archived)$")
+    aspect_ratio: str | None = Field(default=None, max_length=20)
+
+
 class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

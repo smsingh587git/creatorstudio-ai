@@ -1,19 +1,29 @@
+import logging
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.redis import close_redis_client
-from app.db.session import close_db_engine
+from app.db.session import close_db_engine, get_session_factory
+from app.modules.ai_providers.seed import seed_default_ai_providers
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    try:
+        async with get_session_factory()() as session:
+            await seed_default_ai_providers(session)
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning("Skipping AI provider catalog seed on startup: %s", exc)
     yield
     await close_redis_client()
     await close_db_engine()

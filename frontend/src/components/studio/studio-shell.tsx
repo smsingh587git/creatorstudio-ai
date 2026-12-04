@@ -2,21 +2,28 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   ChevronRight,
+  LogIn,
+  LogOut,
   Menu,
   Plus,
   Sparkles,
   X,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { fetchSystemHealth } from "@/lib/api-client";
+import {
+  createWorkspace,
+  fetchSystemHealth,
+  fetchWorkspaces,
+} from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/stores/studio-store";
 import { STUDIO_NAV_ITEMS, type NavItem } from "./navigation";
@@ -83,18 +90,48 @@ function SidebarLinks({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function StudioShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const queryClient = useQueryClient();
   const {
     mobileNavOpen,
     setMobileNavOpen,
     setNewProjectOpen,
+    activeWorkspaceId,
     activeWorkspaceName,
+    authToken,
+    user,
+    setActiveWorkspace,
+    signOut,
   } = useStudioStore();
+
+  const [creatingWs, setCreatingWs] = useState(false);
+  const [newWsName, setNewWsName] = useState("");
 
   const { data: health, isError: healthError } = useQuery({
     queryKey: ["system-health"],
     queryFn: fetchSystemHealth,
     refetchInterval: 60_000,
   });
+
+  const { data: workspaces = [] } = useQuery({
+    queryKey: ["workspaces", authToken],
+    queryFn: () => fetchWorkspaces(authToken as string),
+    enabled: Boolean(authToken),
+  });
+
+  const createWsMutation = useMutation({
+    mutationFn: () => createWorkspace(newWsName.trim(), authToken as string),
+    onSuccess: (created) => {
+      queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+      setActiveWorkspace(created.id, created.name);
+      setNewWsName("");
+      setCreatingWs(false);
+    },
+  });
+
+  if (pathname === "/login" || pathname === "/register") {
+    return <>{children}</>;
+  }
 
   const apiHealthy = health?.status === "ok";
 
@@ -111,14 +148,14 @@ export function StudioShell({ children }: { children: ReactNode }) {
               CreatorStudio AI
             </p>
             <p className="text-[11px] text-muted-foreground">
-              Phase 0 Foundation
+              Phase 1 Studio
             </p>
           </div>
         </div>
         <Separator />
         <SidebarLinks />
         <Separator />
-        <div className="p-3">
+        <div className="space-y-2.5 p-3">
           <div className="rounded-lg border border-border bg-card/60 p-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">
@@ -128,10 +165,93 @@ export function StudioShell({ children }: { children: ReactNode }) {
                 Multi-Tenant
               </Badge>
             </div>
-            <p className="mt-1 truncate text-sm font-medium">
-              {activeWorkspaceName}
-            </p>
+            {authToken && workspaces.length > 0 ? (
+              <select
+                aria-label="Select active workspace"
+                value={activeWorkspaceId ?? ""}
+                onChange={(e) => {
+                  const selected = workspaces.find(
+                    (ws) => ws.id === e.target.value,
+                  );
+                  if (selected) {
+                    setActiveWorkspace(selected.id, selected.name);
+                  }
+                }}
+                className="mt-2 flex h-8 w-full rounded-md border border-input bg-background/70 px-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {workspaces.map((ws) => (
+                  <option key={ws.id} value={ws.id}>
+                    {ws.name} ({ws.role ?? "member"})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="mt-1 truncate text-sm font-medium">
+                {activeWorkspaceName}
+              </p>
+            )}
+
+            {authToken && (
+              <div className="mt-2">
+                {creatingWs ? (
+                  <div className="flex gap-1.5">
+                    <Input
+                      className="h-7 text-xs"
+                      placeholder="Workspace name"
+                      value={newWsName}
+                      onChange={(e) => setNewWsName(e.target.value)}
+                    />
+                    <Button
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      disabled={
+                        !newWsName.trim() || createWsMutation.isPending
+                      }
+                      onClick={() => createWsMutation.mutate()}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setCreatingWs(true)}
+                    className="text-[11px] text-primary hover:underline cursor-pointer"
+                  >
+                    + New workspace
+                  </button>
+                )}
+              </div>
+            )}
           </div>
+
+          {user ? (
+            <div className="flex items-center justify-between rounded-lg border border-border bg-card/40 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium">{user.full_name}</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {user.email}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 shrink-0"
+                onClick={() => signOut()}
+                title="Sign out"
+                aria-label="Sign out"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ) : (
+            <Button variant="secondary" size="sm" className="w-full" asChild>
+              <Link href="/login">
+                <LogIn className="h-3.5 w-3.5" />
+                Sign In / Register
+              </Link>
+            </Button>
+          )}
         </div>
       </aside>
 
@@ -198,6 +318,11 @@ export function StudioShell({ children }: { children: ReactNode }) {
                   ? "API & Infra Healthy"
                   : "Checking API..."}
             </Badge>
+            {!user && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/login">Sign In</Link>
+              </Button>
+            )}
             <Button size="sm" onClick={() => setNewProjectOpen(true)}>
               <Plus className="h-4 w-4" />
               New Project

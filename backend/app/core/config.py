@@ -49,6 +49,7 @@ class Settings(BaseSettings):
 
     # S3-Compatible Object Storage
     S3_ENDPOINT_URL: str | None = "http://localhost:9000"
+    S3_PUBLIC_ENDPOINT_URL: str | None = "http://localhost:9000"
     S3_ACCESS_KEY_ID: str = ""
     S3_SECRET_ACCESS_KEY: str = ""
     S3_BUCKET_NAME: str = "creatorstudio-assets"
